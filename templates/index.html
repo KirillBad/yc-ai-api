@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yandex Cloud AI Demo</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background-color: #f4f4f9; }
+        h1 { text-align: center; color: #333; }
+        .service-block { background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        h2 { margin-top: 0; border-bottom: 2px solid #eee; padding-bottom: 10px; color: #555; }
+        label { display: block; margin: 10px 0 5px; font-weight: bold; }
+        textarea, input[type="text"], input[type="file"] { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { background-color: #007bff; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; margin-top: 10px; font-size: 16px; }
+        button:hover { background-color: #0056b3; }
+        .result { margin-top: 15px; padding: 10px; background: #e9ecef; border-radius: 4px; white-space: pre-wrap; word-break: break-all; }
+        audio { width: 100%; margin-top: 10px; }
+        .loading { color: #888; font-style: italic; display: none; }
+    </style>
+</head>
+<body>
+    <h1>YC AI Services Demo</h1>
+
+    <!-- 1. SpeechKit -->
+    <div class="service-block">
+        <h2>1. SpeechKit (TTS)</h2>
+        <label for="tts-text">Enter text to speak (Russian):</label>
+        <textarea id="tts-text" rows="3">Привет, как твои дела? Это тест синтеза речи.</textarea>
+        <button onclick="synthesizeSpeech()">Synthesize</button>
+        <div id="tts-loading" class="loading">Generating audio...</div>
+        <div id="tts-result" class="result" style="display:none;">
+            <audio id="tts-audio" controls></audio>
+        </div>
+    </div>
+
+    <!-- 2. Translate -->
+    <div class="service-block">
+        <h2>2. Translate</h2>
+        <label for="trans-text">Enter text to translate (to Russian):</label>
+        <textarea id="trans-text" rows="3">Hello world! This is a test translation.</textarea>
+        <button onclick="translateText()">Translate</button>
+        <div id="trans-loading" class="loading">Translating...</div>
+        <div id="trans-result" class="result"></div>
+    </div>
+
+    <!-- 3. Vision -->
+    <div class="service-block">
+        <h2>3. Vision (OCR)</h2>
+        <label for="vision-file">Upload an image with text:</label>
+        <input type="file" id="vision-file" accept="image/*">
+        <button onclick="recognizeText()">Recognize Text</button>
+        <div id="vision-loading" class="loading">Processing image...</div>
+        <div id="vision-result" class="result"></div>
+    </div>
+
+    <script>
+        async function synthesizeSpeech() {
+            const text = document.getElementById('tts-text').value;
+            const loading = document.getElementById('tts-loading');
+            const resultDiv = document.getElementById('tts-result');
+            const audio = document.getElementById('tts-audio');
+            
+            loading.style.display = 'block';
+            resultDiv.style.display = 'none';
+
+            try {
+                const response = await fetch('/api/speechkit/synthesize', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: text })
+                });
+                
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const url = URL.createObjectURL(blob);
+                    audio.src = url;
+                    resultDiv.style.display = 'block';
+                    audio.play();
+                } else {
+                    alert('Error synthesizing speech');
+                }
+            } catch (e) {
+                console.error(e);
+                alert('Request failed');
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+
+        async function translateText() {
+            const text = document.getElementById('trans-text').value;
+            const loading = document.getElementById('trans-loading');
+            const result = document.getElementById('trans-result');
+
+            loading.style.display = 'block';
+            result.textContent = '';
+
+            try {
+                const response = await fetch('/api/translate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: text })
+                });
+                const data = await response.json();
+                result.textContent = data.result || JSON.stringify(data);
+            } catch (e) {
+                console.error(e);
+                result.textContent = 'Error: ' + e.message;
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+
+        async function recognizeText() {
+            const fileInput = document.getElementById('vision-file');
+            const loading = document.getElementById('vision-loading');
+            const result = document.getElementById('vision-result');
+
+            if (fileInput.files.length === 0) {
+                alert('Please select a file');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            loading.style.display = 'block';
+            result.textContent = '';
+
+            try {
+                const response = await fetch('/api/vision', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                result.textContent = data.result || JSON.stringify(data, null, 2);
+            } catch (e) {
+                console.error(e);
+                result.textContent = 'Error: ' + e.message;
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
