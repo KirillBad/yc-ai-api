@@ -47,6 +47,12 @@ async def synthesize(req: TTSRequest):
             async with client.stream(
                 "POST", url, headers=get_auth_header(), data=data
             ) as response:
+                if response.is_error:
+                    # In a streaming response, we can't easily return JSON error, 
+                    # but we can yield the error text so the user hears/sees it in the file
+                    error_msg = await response.read()
+                    yield error_msg
+                    return
                 async for chunk in response.aiter_bytes():
                     yield chunk
 
@@ -65,6 +71,10 @@ async def translate(req: TranslateRequest):
 
     async with httpx.AsyncClient() as client:
         response = await client.post(url, headers=get_auth_header(), json=body)
+        
+        if response.is_error:
+            return {"error": response.text, "status": response.status_code}
+            
         return {"result": response.json()["translations"][0]["text"]}
 
 
@@ -92,19 +102,32 @@ async def vision_analyze(file: UploadFile = File(...)):
     async with httpx.AsyncClient(http2=False, timeout=60.0) as client:
         response = await client.post(url, headers=get_auth_header(), json=body)
 
+    if response.is_error:
+        return {"error": response.text, "status": response.status_code}
+
     result = response.json()
     full_text = []
 
+    # Safe parsing without try-except block, trusting structure somewhat but checking existence
     results_list = result.get("results", [])
     if results_list:
-        text_detection = results_list[0].get("results", [])[0].get("textDetection", {})
-        for page in text_detection.get("pages", []):
-            for block in page.get("blocks", []):
-                for line in block.get("lines", []):
-                    line_text = " ".join(
-                        [w.get("text", "") for w in line.get("words", [])]
-                    )
-                    full_text.append(line_text)
+        # Check if inner result has error
+        if "error" in results_list[0]:
+             return {"error": results_list[0]["error"]}
+
+        feature_results = results_list[0].get("results", [])
+        if feature_results:
+             if "error" in feature_results[0]:
+                 return {"error": feature_results[0]["error"]}
+                 
+             text_detection = feature_results[0].get("textDetection", {})
+             for page in text_detection.get("pages", []):
+                for block in page.get("blocks", []):
+                    for line in block.get("lines", []):
+                        line_text = " ".join(
+                            [w.get("text", "") for w in line.get("words", [])]
+                        )
+                        full_text.append(line_text)
 
     return {"result": "\n".join(full_text) if full_text else "No text found"}
 
@@ -113,4 +136,3 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(app, host="0.0.0.0", port=8000)
-
